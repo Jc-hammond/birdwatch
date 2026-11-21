@@ -1,7 +1,6 @@
 name: Compose install
 on:
   pull_request:
-    paths: ['Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/compose.yml']
 permissions:
   contents: read
 jobs:

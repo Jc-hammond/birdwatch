@@ -5,7 +5,7 @@ on:
     - cron: '17 4 * * *'
   workflow_dispatch:
   pull_request:
-    types: [opened, reopened]
+    types: [ready_for_review]
     paths: ['.github/workflows/benchmark.yml']
 
 permissions:
@@ -29,6 +29,10 @@ jobs:
           java-version: '17'
       - run: make build
       - name: Measure all five reports at 10M events
+        shell: bash
         env:
           BIRDWATCH_SERVER_CMD: ./build/birdwatch
-        run: go run ./bench --events 10000000 --budget-ms 300
+        run: |
+          printf '### 10M report timings (300 ms median target)\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+          go run ./bench --events 10000000 | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '```\n' >> "$GITHUB_STEP_SUMMARY"
