@@ -65,8 +65,11 @@ CREATE TABLE visitor_days (
   project_id INTEGER NOT NULL REFERENCES projects(id),
   person_id INTEGER NOT NULL REFERENCES people(id),
   day INTEGER NOT NULL,
+  first_us INTEGER NOT NULL,
+  previous_day INTEGER NOT NULL DEFAULT -2147483648,
   PRIMARY KEY(project_id, person_id, day)
 ) WITHOUT ROWID;
+CREATE INDEX visitor_days_cutoff ON visitor_days(project_id, day, first_us, previous_day);
 CREATE TABLE visitor_gaps (
   project_id INTEGER NOT NULL REFERENCES projects(id),
   day INTEGER NOT NULL,
@@ -93,4 +96,14 @@ CREATE TRIGGER link_visit_day AFTER INSERT ON visitor_days BEGIN
   )
   WHERE true
   ON CONFLICT(project_id, day, previous_day) DO UPDATE SET n=n+excluded.n;
+  UPDATE visitor_days SET previous_day=coalesce((
+    SELECT max(day) FROM visitor_days
+    WHERE project_id=NEW.project_id AND person_id=NEW.person_id AND day<NEW.day
+  ), -2147483648)
+  WHERE project_id=NEW.project_id AND person_id=NEW.person_id AND day=NEW.day;
+  UPDATE visitor_days SET previous_day=NEW.day
+  WHERE project_id=NEW.project_id AND person_id=NEW.person_id AND day=(
+    SELECT min(day) FROM visitor_days
+    WHERE project_id=NEW.project_id AND person_id=NEW.person_id AND day>NEW.day
+  );
 END;

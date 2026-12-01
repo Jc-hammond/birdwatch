@@ -3,7 +3,9 @@ from pathlib import Path
 import sys
 
 scratch, experiment = map(Path, sys.argv[1:3])
-layout, driver, settings, extra = sys.argv[3:]
+layout, driver, settings, extra, method = sys.argv[3:]
+if method == "merge" and (layout != "indexed" or driver != "ncruces"):
+    raise ValueError("the merged streams use the indexed ncruces layout")
 
 
 def patch(file, old, new, count=1):
@@ -46,7 +48,7 @@ patch("bench/main.go", "samples = append(samples, elapsed)", '''if (report.name 
                     return r, errors.New("list total differs from the 30-day fixture")
                 }
                 samples = append(samples, elapsed)''')
-if layout == "indexed":
+if layout == "indexed" and method != "merge":
     patch("bench/main.go", "for _, report := range", "var funnelCheck [2]int64\n\tfor _, report := range")
     patch("bench/main.go", '{"funnel", "funnel?days=30&first=page_view&second=event_1"},',
           '{"funnel", "funnel?days=30&first=page_view&second=event_1"}, {"funnel grouped", "funnel?days=30&first=page_view&second=event_1&c3_group=1"},')
@@ -59,6 +61,23 @@ if layout == "indexed":
         return r, errors.New("the two exact funnel queries disagree")
     }
     samples = append(samples, elapsed)''')
+if method == "merge":
+    patch("bench/main.go", '{"overview 7-day", "overview?days=7"},',
+          '{"overview 7-day", "overview?days=7"}, {"overview 1-day", "overview?days=1"}, {"overview 14-day", "overview?days=14"},')
+    patch("bench/main.go", "var list struct{ Total *int }",
+          "var list struct{ Total *int }\n\t\t\tvar funnel struct{ Entered, Converted int64 }")
+    patch("bench/main.go", "response = &list }", 'response = &list } else if report.name == "funnel" { response = &funnel }')
+    patch("bench/main.go", "samples = append(samples, elapsed)", '''
+            if report.name == "funnel" && len(samples) == 4 {
+                check := funnel
+                if err = request(ctx, "GET", s.url+path+report.query+"&c3_seek=1", nil, 200, &check); err != nil {
+                   return r, err
+                }
+                if check != funnel {
+                   return r, errors.New("the merged and seek-based funnel counts disagree")
+                }
+            }
+            samples = append(samples, elapsed)''')
 # Surface every SQL error in the private tool's stderr, without changing service logs.
 if extra == "debug":
     patch("bench/server.go", "cmd.Dir = dir", "cmd.Dir = dir\n\tcmd.Stderr = os.Stderr")
@@ -100,6 +119,13 @@ for source, target in [
     ("reports.sql", "internal/server/c3reports.sql"),
 ]:
     install(source, target)
+if method == "merge":
+    install("native_read.go", "internal/storage/c3_native_read.go")
+    install("native_funnel.go", "internal/server/c3_native_funnel.go")
+    patch("internal/server/c3reports.go", "return func(r *http.Request) (any, error) {", '''return func(r *http.Request) (any, error) {
+        if kind == "funnel" && r.URL.Query().Get("c3_seek") != "1" {
+            return s.c3NativeFunnel(r)
+        }''')
 patch("internal/storage/c3compact.go", "//go:embed", f'const C3_LAYOUT = "{layout}"\n\n//go:embed')
 patch("internal/server/c3capture.go", "//go:embed", f"const C3_INDEXED = {str(layout == 'indexed').lower()}\n\n//go:embed")
 patch("internal/storage/storage.go", 'return open(ctx, path, true)', '''path, err := filepath.Abs(path)

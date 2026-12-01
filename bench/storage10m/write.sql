@@ -32,8 +32,9 @@ GROUP BY i.day,n.id
 ON CONFLICT(project_id, day, name_id) DO UPDATE SET n=n+excluded.n;
 
 -- activity
-INSERT INTO visitor_days
-SELECT DISTINCT ?1, p.id, i.day
+INSERT INTO visitor_days(project_id,person_id,day,first_us)
+SELECT ?1, p.id, i.day, min(i.ts)-i.day*86400000000
 FROM incoming i JOIN people p ON p.project_id=?1 AND p.distinct_id=i.person
-ORDER BY p.id, i.day
-ON CONFLICT(project_id, person_id, day) DO NOTHING;
+GROUP BY p.id,i.day ORDER BY p.id,i.day
+ON CONFLICT(project_id, person_id, day) DO UPDATE SET first_us=excluded.first_us
+WHERE excluded.first_us<visitor_days.first_us;

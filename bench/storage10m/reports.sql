@@ -23,17 +23,15 @@ SELECT count(DISTINCT person_id) FROM events INDEXED BY events_time
 WHERE project_id=?1 AND ts BETWEEN ?2 AND ?3;
 
 -- partial_exact
-SELECT count(DISTINCT e.person_id) AS people,
-       count(DISTINCT e.person_id) FILTER (WHERE NOT EXISTS (
-         SELECT 1 FROM visitor_days v WHERE v.project_id=e.project_id
-         AND v.person_id=e.person_id AND v.day>=?4 AND v.day<?5
-       )) AS new_people
-FROM events e INDEXED BY events_time
-WHERE e.project_id=?1 AND e.ts BETWEEN ?2 AND ?3;
+SELECT count(*) AS people, count(*) FILTER (WHERE previous_day<?4) AS new_people
+FROM visitor_days INDEXED BY visitor_days_cutoff
+WHERE project_id=?1 AND day=?2 AND first_us<=?3;
 
 -- partial_names
-SELECT name_id, count(*) AS n FROM events INDEXED BY events_time
-WHERE project_id=?1 AND ts BETWEEN ?2 AND ?3 GROUP BY name_id;
+SELECT c.name_id,c.n,n.name FROM (
+  SELECT name_id, count(*) AS n FROM events INDEXED BY events_time
+  WHERE project_id=?1 AND ts BETWEEN ?2 AND ?3 GROUP BY name_id
+) c JOIN event_names n ON n.id=c.name_id;
 
 -- top
 WITH counts AS (
@@ -105,3 +103,12 @@ SELECT count(*), coalesce(sum(CASE
       WHERE project_id=?1 AND name_id=?2 AND person_id=x.person_id AND ts=x.first_ts)
   ELSE 0 END),0)
 FROM extrema x;
+
+-- funnel_names
+SELECT coalesce((SELECT id FROM event_names WHERE project_id=?1 AND name=?2),0),
+       coalesce((SELECT id FROM event_names WHERE project_id=?1 AND name=?3),0);
+
+-- funnel_stream
+SELECT person_id,ts,id FROM events INDEXED BY events_funnel
+WHERE project_id=?1 AND name_id=?2 AND ts BETWEEN ?3 AND ?4
+ORDER BY person_id,ts,id;

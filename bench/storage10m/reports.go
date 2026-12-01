@@ -183,9 +183,7 @@ func (q c3Report) list(kind, name, person, search, raw string, total bool) (any,
 
 func (q c3Report) funnel(first, second string, grouped bool) (any, error) {
 	var firstID, secondID int64
-	if err := q.db.QueryRow(`SELECT
-		coalesce((SELECT id FROM event_names WHERE project_id=?1 AND name=?2),0),
-		coalesce((SELECT id FROM event_names WHERE project_id=?1 AND name=?3),0)`, q.project, first, second).Scan(&firstID, &secondID); err != nil {
+	if err := q.db.QueryRow(c3Queries["funnel_names"], q.project, first, second).Scan(&firstID, &secondID); err != nil {
 		return nil, err
 	}
 	firstIndex, nextIndex := "events_time", "events_person"
@@ -240,7 +238,7 @@ func (q c3Report) overview(days int) (any, error) {
 			}
 			if partial {
 				var total, newPeople int64
-				if err = q.db.QueryRow(c3Queries["partial_exact"], q.project, endDay*c3DayMicros, end.UnixMicro(), startDay, endDay).
+				if err = q.db.QueryRow(c3Queries["partial_exact"], q.project, endDay, end.UnixMicro()-endDay*c3DayMicros, startDay).
 					Scan(&total, &newPeople); err != nil {
 					return nil, err
 				}
@@ -273,16 +271,16 @@ func (q c3Report) overview(days int) (any, error) {
 			}
 			v := series[endDay]
 			for _, r := range boundary {
-				v.n += r["n"].(int64)
-			}
-			if err = q.db.QueryRow(`SELECT count(*) FROM events e JOIN event_names n ON n.id=e.name_id
-				WHERE e.project_id=?1 AND e.ts BETWEEN ?2 AND ?3 AND n.name IN ('page_view','$pageview')`,
-				q.project, endDay*c3DayMicros, end.UnixMicro()).Scan(&v.pages); err != nil {
-				return nil, err
+				n := r["n"].(int64)
+				v.n += n
+				if r["name"] == "page_view" || r["name"] == "$pageview" {
+					v.pages += n
+				}
 			}
 			series[endDay] = v
-			topPartial = " UNION ALL " + strings.NewReplacer("?2", "?4", "?3", "?5").Replace(c3Queries["partial_names"])
-			topPartial = strings.TrimSuffix(topPartial, ";")
+			fromBoundary := strings.TrimSuffix(c3Queries["partial_names"], ";")
+			topPartial = " UNION ALL SELECT name_id,n FROM (" +
+				strings.NewReplacer("?2", "?4", "?3", "?5").Replace(fromBoundary) + ")"
 			args = append(args, endDay*c3DayMicros, end.UnixMicro())
 		}
 		points := make([]record, 0, days)
