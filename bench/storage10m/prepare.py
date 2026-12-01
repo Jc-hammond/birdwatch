@@ -78,11 +78,6 @@ if method == "merge":
                 }
             }
             samples = append(samples, elapsed)''')
-# Surface every SQL error in the private tool's stderr, without changing service logs.
-if extra == "debug":
-    patch("bench/server.go", "cmd.Dir = dir", "cmd.Dir = dir\n\tcmd.Stderr = os.Stderr")
-    patch("internal/server/server.go", "} else if !errors.As(err, &f) {", '} else if !errors.As(err, &f) {\n\t\t\ts.log.Print(err)')
-
 install("connection.go", "internal/storage/c3settings.go")
 driver_name = {"ncruces": "sqlite3", "modernc": "sqlite", "mattn": "sqlite3"}[driver]
 binding = {"modernc": "modernc.org/sqlite", "mattn": "github.com/mattn/go-sqlite3"}.get(driver)
