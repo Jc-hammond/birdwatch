@@ -1,24 +1,27 @@
 name: Nightly 10M benchmark
 
 on:
-  schedule:
-    - cron: '17 4 * * *'
   workflow_dispatch:
-  pull_request:
-    types: [ready_for_review]
-    paths: ['.github/workflows/benchmark.yml']
 
 permissions:
   contents: read
 
 jobs:
-  reports:
+  c3:
+    name: cutoff + merge / ${{ matrix.layout }} / ${{ matrix.driver }} / ${{ matrix.settings }} / ${{ matrix.fixture }}
     runs-on: ubuntu-latest
+    timeout-minutes: 220
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {layout: indexed, driver: ncruces, settings: cache, fixture: standard}
+          - {layout: indexed, driver: ncruces, settings: mmap, fixture: standard}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version: '1.26.0'
           cache: false
       - uses: actions/setup-node@v6
         with:
@@ -28,11 +31,35 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: make build
-      - name: Measure all five reports at 10M events
+      - name: Run measured capture and reports
         shell: bash
         env:
-          BIRDWATCH_SERVER_CMD: ./build/birdwatch
+          LAYOUT: ${{ matrix.layout }}
+          DRIVER: ${{ matrix.driver }}
+          SETTINGS: ${{ matrix.settings }}
+          FIXTURE: ${{ matrix.fixture }}
         run: |
-          printf '### 10M report timings (300 ms median target)\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
-          go run ./bench --events 10000000 | tee -a "$GITHUB_STEP_SUMMARY"
-          printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          mkdir c3-results
+          {
+            printf 'Commit '; git rev-parse HEAD
+            printf 'OS '; uname -srm
+            go version
+            lscpu | awk '/^(CPU\(s\)|Model name|Architecture|Hypervisor vendor):/ { print }'
+            awk '/^MemTotal:/ { print }' /proc/meminfo
+            df -Th "${TMPDIR:-/tmp}"
+            printf 'bash bench/storage10m/run.sh %s %s %s 10000000 %s merge\n' "$LAYOUT" "$DRIVER" "$SETTINGS" "$FIXTURE"
+          } | tee c3-results/machine.txt
+          status=0
+          bash bench/storage10m/run.sh "$LAYOUT" "$DRIVER" "$SETTINGS" 10000000 "$FIXTURE" merge > c3-results/result.json 2> c3-results/settings.log || status=$?
+          printf '%s\n' "$status" > c3-results/exit-code.txt
+          {
+            printf '### C3 benchmark\n\n```text\n'
+            cat c3-results/machine.txt c3-results/settings.log c3-results/result.json c3-results/exit-code.txt
+            printf '```\n'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.events == 10000000 and .visitors == 1000000' c3-results/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c3-cutoff-${{ matrix.layout }}-${{ matrix.driver }}-${{ matrix.settings }}-${{ matrix.fixture }}
+          path: c3-results/
