@@ -59,7 +59,6 @@ CREATE TABLE daily_events (
   PRIMARY KEY(project_id, day, name_id)
 ) WITHOUT ROWID;
 
--- indexed
 CREATE INDEX events_funnel ON events(project_id, name_id, person_id, ts, id);
 CREATE TABLE visitor_days (
   project_id INTEGER NOT NULL REFERENCES projects(id),

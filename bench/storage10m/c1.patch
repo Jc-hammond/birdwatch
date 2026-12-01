@@ -1,0 +1,118 @@
+--- a/bench/load.go
++++ b/bench/load.go
+@@ -25,0 +26 @@
++	pool := c3VisitorCount(count)
+@@ -38 +39,5 @@
+-		rows[i] = event{eventName, "person_" + strconv.Itoa(rng.Intn(max(1, count/10))), ts, map[string]int{"screen": rng.Intn(8)}}
++		person := rng.Intn(pool)
++		if first+i < pool {
++			person = first + i
++		}
++		rows[i] = event{eventName, "person_" + strconv.Itoa(person), ts, map[string]int{"screen": rng.Intn(8)}}
+--- a/bench/main.go
++++ b/bench/main.go
+@@ -28,0 +29 @@
++	Visitors int      `json:"visitors"`
+@@ -71 +72 @@
+-	r.Anchor, r.Events = anchor.Format(time.DateOnly), count
++	r.Anchor, r.Events, r.Visitors = anchor.Format(time.DateOnly), count, c3VisitorCount(count)
+@@ -78,0 +80,3 @@
++		{"overview 7-day", "overview?days=7"},
++		{"overview 1-day", "overview?days=1"},
++		{"overview 14-day", "overview?days=14"},
+@@ -90,6 +94,3 @@
+-			var overview struct{ Current []float64 }
+-			var response any
+-			if report.name == "overview" {
+-				response = &overview
+-			}
+-			err = request(ctx, "GET", s.url+path+report.query, nil, 200, response)
++			var payload c3ReportResult
++			url := s.url + path + report.query
++			err = request(ctx, "GET", url, nil, 200, payload.decodeFor(report.name))
+@@ -108,2 +109,2 @@
+-			if response != nil && (len(overview.Current) == 0 || overview.Current[0] != float64(count)) {
+-				return r, errors.New("overview count differs from the acknowledged events in the 30-day window")
++			if err := payload.verify(ctx, url, report.name, r, len(samples) == 4); err != nil {
++				return r, err
+--- a/cmd/birdwatch/main.go
++++ b/cmd/birdwatch/main.go
+@@ -59,3 +58,0 @@
+-	retentionDone := make(chan struct{})
+-	go func() { defer close(retentionDone); db.RunRetention(ctx, log.Default()) }()
+-	defer func() { stop(); <-retentionDone }()
+@@ -78 +75 @@
+-		WriteTimeout:                 30 * time.Second,
++		WriteTimeout:                 60 * time.Second,
+--- a/internal/server/capture.go
++++ b/internal/server/capture.go
+@@ -159,0 +160 @@
++		staged := c3Batch{seen: make(map[string]bool)}
+@@ -166 +167 @@
+-			duplicate, err := storeEvent(ctx, tx, project, item, received, sent, hasSent)
++			duplicate, err := storeEvent(ctx, tx, project, &staged, item, received, sent, hasSent)
+@@ -182 +183 @@
+-		return nil
++		return staged.write(ctx, tx, project)
+@@ -190,2 +191,2 @@
+-func storeEvent(ctx context.Context, tx *sql.Tx, project int64, item fields, received, sent time.Time, hasSent bool) (bool, error) {
+-	var uuid any
++func storeEvent(ctx context.Context, tx *sql.Tx, project int64, batch *c3Batch, item fields, received, sent time.Time, hasSent bool) (bool, error) {
++	var uuid *string
+@@ -196,0 +198,3 @@
++		if batch.seen[id] {
++			return true, nil
++		}
+@@ -198,2 +202 @@
+-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE project_id=?1 AND uuid=?2) OR
+- EXISTS(SELECT 1 FROM expired_receipts WHERE project_id=?1 AND digest=receipt_hash(?2))`, project, id).Scan(&exists); err != nil || exists {
++		if err = tx.QueryRowContext(ctx, c3CaptureSQL["duplicate"], project, id).Scan(&exists); err != nil || exists {
+@@ -202 +205 @@
+-		uuid = id
++		uuid = &id
+@@ -237,3 +240,3 @@
+-	_, err = tx.ExecContext(ctx, "INSERT INTO events(id,project_id,event,distinct_id,timestamp,properties,uuid) VALUES((SELECT max(coalesce((SELECT max(id) FROM events),0),(SELECT max(deleted_max_id) FROM projects))+1),?,?,?,?,?,?)", project, name, person, ts.Format(stamp), props, uuid)
+-	return false, err
+-}
++	batch.add(name, person, ts, props, uuid)
++	return false, nil
++}
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -56 +56 @@
+-		s.routes["/api/projects/{project}/"+kind] = map[string]endpoint{"GET": s.readReport(kind)}
++		s.routes["/api/projects/{project}/"+kind] = map[string]endpoint{"GET": s.c3Report(kind)}
+--- a/internal/storage/storage.go
++++ b/internal/storage/storage.go
+@@ -6 +5,0 @@
+-	"crypto/sha256"
+@@ -15,2 +14 @@
+-	"github.com/ncruces/go-sqlite3"
+-	"github.com/ncruces/go-sqlite3/driver"
++	_ "github.com/ncruces/go-sqlite3/driver"
+@@ -19 +17 @@
+-const readTimeout = 5 * time.Second
++const readTimeout = 55 * time.Second
+@@ -68,6 +66 @@
+-	writer, err := driver.Open(fileURI(path, "rw"), func(conn *sqlite3.Conn) error {
+-		return conn.CreateFunction("receipt_hash", 1, sqlite3.DETERMINISTIC|sqlite3.INNOCUOUS, func(ctx sqlite3.Context, args ...sqlite3.Value) {
+-			digest := sha256.Sum256(args[0].RawText())
+-			ctx.ResultBlob(digest[:])
+-		})
+-	})
++	writer, err := sql.Open("sqlite3", fileURI(path, "rw"))
+@@ -82,0 +76 @@
++	readers.SetMaxOpenConns(1)
+@@ -84,3 +78,5 @@
+-	if err = s.migrate(ctx, migrations, existing); err != nil {
+-		s.Close()
+-		return nil, err
++	if !existing {
++		if _, err := writer.ExecContext(ctx, c3Schema); err != nil {
++			s.Close()
++			return nil, err
++		}
+@@ -90,0 +87,3 @@
++	}
++	if err == nil {
++		err = s.configureC3(ctx)

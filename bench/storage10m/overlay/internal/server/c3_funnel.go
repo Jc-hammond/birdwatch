@@ -1,14 +1,15 @@
-//go:build ignore
+//go:build birdwatch_c3
 
 package server
 
 import (
-	"net/http"
-	"strconv"
+	"context"
 	"time"
 
 	"github.com/ncruces/go-sqlite3"
 )
+
+var c3FunnelSQL = c3Statements("funnel")
 
 func c3PrepareInts(db *sqlite3.Conn, query string, args ...int64) (*sqlite3.Stmt, error) {
 	stmt, _, err := db.Prepare(query)
@@ -24,13 +25,10 @@ func c3PrepareInts(db *sqlite3.Conn, query string, args ...int64) (*sqlite3.Stmt
 	return stmt, nil
 }
 
-func (s *Server) c3NativeFunnel(r *http.Request) (any, error) {
-	params := r.URL.Query()
-	project, _ := strconv.ParseInt(r.PathValue("project"), 10, 64)
-	days, _ := strconv.Atoi(params.Get("days"))
+func (s *Server) c3Funnel(ctx context.Context, project int64, days int, first, second string) (any, error) {
 	var entered, converted int64
-	err := s.db.C3NativeRead(r.Context(), func(db *sqlite3.Conn) error {
-		names, _, err := db.Prepare(c3Queries["funnel_names"])
+	err := s.db.C3NativeRead(ctx, func(db *sqlite3.Conn) error {
+		names, _, err := db.Prepare(c3FunnelSQL["names"])
 		if err != nil {
 			return err
 		}
@@ -38,23 +36,23 @@ func (s *Server) c3NativeFunnel(r *http.Request) (any, error) {
 		if err := names.BindInt64(1, project); err != nil {
 			return err
 		}
-		if err := names.BindText(2, params.Get("first")); err != nil {
+		if err := names.BindText(2, first); err != nil {
 			return err
 		}
-		if err := names.BindText(3, params.Get("second")); err != nil {
+		if err := names.BindText(3, second); err != nil {
 			return err
 		}
 		if !names.Step() {
 			return names.Err()
 		}
 		end := time.Now().UTC()
-		start := end.Truncate(24*time.Hour).AddDate(0, 0, 1-days)
-		left, err := c3PrepareInts(db, c3Queries["funnel_stream"], project, names.ColumnInt64(0), start.UnixMicro(), end.UnixMicro())
+		start := c3Start(end, days)
+		left, err := c3PrepareInts(db, c3FunnelSQL["stream"], project, names.ColumnInt64(0), start.UnixMicro(), end.UnixMicro())
 		if err != nil {
 			return err
 		}
 		defer left.Close()
-		right, err := c3PrepareInts(db, c3Queries["funnel_stream"], project, names.ColumnInt64(1), start.UnixMicro(), end.UnixMicro())
+		right, err := c3PrepareInts(db, c3FunnelSQL["stream"], project, names.ColumnInt64(1), start.UnixMicro(), end.UnixMicro())
 		if err != nil {
 			return err
 		}
@@ -102,4 +100,14 @@ func c3MergeFunnel(first, second *sqlite3.Stmt) (entered, converted int64) {
 		}
 	}
 	return
+}
+
+func (q c3Report) referenceFunnel(first, second string) (any, error) {
+	var firstID, secondID int64
+	if err := q.db.QueryRow(c3FunnelSQL["names"], q.project, first, second).Scan(&firstID, &secondID); err != nil {
+		return nil, err
+	}
+	var entered, converted int64
+	err := q.db.QueryRow(c3FunnelSQL["reference"], q.project, firstID, secondID, q.start.UnixMicro(), q.end.UnixMicro()).Scan(&entered, &converted)
+	return record{"entered": entered, "converted": converted}, err
 }

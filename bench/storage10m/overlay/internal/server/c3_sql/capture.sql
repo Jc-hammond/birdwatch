@@ -1,12 +1,17 @@
--- incoming
+-- name: duplicate
+SELECT EXISTS(SELECT 1 FROM events WHERE project_id=?1 AND uuid=?2);
+
+-- name: reset
 CREATE TEMP TABLE IF NOT EXISTS incoming (
   seq INTEGER PRIMARY KEY, name TEXT, person TEXT, ts INTEGER, day INTEGER, properties TEXT, uuid TEXT
 );
-
--- batch
 DELETE FROM incoming;
+
+-- name: stage
 INSERT INTO incoming
-SELECT key, value->>0, value->>1, value->>2, value->>3, value->4, value->>5 FROM json_each(?2);
+SELECT key, value->>0, value->>1, value->>2, value->>3, value->4, value->>5 FROM json_each(?1);
+
+-- name: apply
 INSERT INTO event_names(project_id, name)
 SELECT DISTINCT ?1, name FROM incoming WHERE true
 ON CONFLICT(project_id, name) DO NOTHING;
@@ -30,8 +35,6 @@ SELECT ?1, i.day, n.id, count(*) FROM incoming i
 JOIN event_names n ON n.project_id=?1 AND n.name=i.name
 GROUP BY i.day,n.id
 ON CONFLICT(project_id, day, name_id) DO UPDATE SET n=n+excluded.n;
-
--- activity
 INSERT INTO visitor_days(project_id,person_id,day,first_us)
 SELECT ?1, p.id, i.day, min(i.ts)-i.day*86400000000
 FROM incoming i JOIN people p ON p.project_id=?1 AND p.distinct_id=i.person
