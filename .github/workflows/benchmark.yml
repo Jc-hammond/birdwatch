@@ -1,33 +1,24 @@
 name: Nightly 10M benchmark
 
 on:
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
+  pull_request:
+    types: [ready_for_review]
+    paths: ['.github/workflows/benchmark.yml']
 
 permissions:
   contents: read
 
 jobs:
-  c3:
-    name: ${{ matrix.layout }} / ${{ matrix.driver }} / ${{ matrix.settings }} / ${{ matrix.fixture }}
+  reports:
     runs-on: ubuntu-latest
-    timeout-minutes: 220
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {layout: minimal, driver: ncruces, settings: mmap, fixture: standard}
-          - {layout: indexed, driver: ncruces, settings: default, fixture: standard}
-          - {layout: indexed, driver: ncruces, settings: cache, fixture: standard}
-          - {layout: indexed, driver: ncruces, settings: mmap, fixture: standard}
-          - {layout: indexed, driver: ncruces, settings: normal, fixture: standard}
-          - {layout: indexed, driver: modernc, settings: mmap, fixture: standard}
-          - {layout: indexed, driver: modernc, settings: mmap, fixture: uuid}
-          - {layout: indexed, driver: mattn, settings: mmap, fixture: standard}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.0'
+          go-version-file: go.mod
           cache: false
       - uses: actions/setup-node@v6
         with:
@@ -37,35 +28,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: make build
-      - name: Run measured capture and reports
+      - name: Measure all five reports at 10M events
         shell: bash
         env:
-          LAYOUT: ${{ matrix.layout }}
-          DRIVER: ${{ matrix.driver }}
-          SETTINGS: ${{ matrix.settings }}
-          FIXTURE: ${{ matrix.fixture }}
+          BIRDWATCH_SERVER_CMD: ./build/birdwatch
         run: |
-          mkdir c3-results
-          {
-            printf 'Commit '; git rev-parse HEAD
-            printf 'OS '; uname -srm
-            go version
-            lscpu | awk '/^(CPU\(s\)|Model name|Architecture|Hypervisor vendor):/ { print }'
-            awk '/^MemTotal:/ { print }' /proc/meminfo
-            df -Th "${TMPDIR:-/tmp}"
-            printf 'bash bench/storage10m/run.sh %s %s %s 10000000 %s\n' "$LAYOUT" "$DRIVER" "$SETTINGS" "$FIXTURE"
-          } | tee c3-results/machine.txt
-          status=0
-          bash bench/storage10m/run.sh "$LAYOUT" "$DRIVER" "$SETTINGS" 10000000 "$FIXTURE" > c3-results/result.json 2> c3-results/settings.log || status=$?
-          printf '%s\n' "$status" > c3-results/exit-code.txt
-          {
-            printf '### C3 benchmark\n\n```text\n'
-            cat c3-results/machine.txt c3-results/settings.log c3-results/result.json c3-results/exit-code.txt
-            printf '```\n'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -e '.events == 10000000 and .visitors == 1000000' c3-results/result.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: c3-${{ matrix.layout }}-${{ matrix.driver }}-${{ matrix.settings }}-${{ matrix.fixture }}
-          path: c3-results/
+          printf '### 10M report timings (300 ms median target)\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+          go run ./bench --events 10000000 | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '```\n' >> "$GITHUB_STEP_SUMMARY"
