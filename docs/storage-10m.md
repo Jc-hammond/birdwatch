@@ -1,10 +1,8 @@
 # C3 · Storage design at 10M
 
-Use the indexed schema with a visitor-day cutoff index and an ordered Funnel merge. Keep the pure-Go ncruces driver, SQLite WAL, `synchronous=FULL`, and a 64 MiB writer cache and 8 MiB reader cache. Leave reader mmap disabled. The local 10M run passed the 300 ms median report budget, with Funnel at 121.69 ms. It stored 190.9 database bytes per event and captured 3,425 events/s. [Refined layout][cutoff]
+Use the indexed schema with a visitor-day cutoff index and an ordered Funnel merge. Keep the pure-Go ncruces driver, SQLite WAL, `synchronous=FULL`, and a 64 MiB writer cache and 8 MiB reader cache. Leave reader mmap disabled. The selected GitHub-hosted run passed the 300 ms median report budget, with Funnel at 222.60 ms. It stored 190.8 database bytes per event and captured 1,412 events/s. [Refined layout][cutoff]
 
-The hosted cutoff and merge runs are still collecting evidence.
-
-Capture needs more than 5.8× the measured throughput to reach 20,000 events/s. The measured driver and WAL settings leave that gap. A follow-up would need to reduce SQLite write amplification, for example by committing several validated HTTP batches in one transaction and acknowledging each batch only after the durable commit.
+Capture would need about 14.2× the measured throughput to reach 20,000 events/s. The measured driver and WAL settings leave that gap. A follow-up would need to reduce SQLite write amplification, for example by committing several validated HTTP batches in one transaction and acknowledging each batch only after the durable commit.
 
 ## Measurements
 
@@ -31,6 +29,8 @@ details, commands, active PRAGMAs, exit codes and both UTC anchors.
 | Indexed / modernc / mmap | 1.38 / 2.62 | 0.67 / 1.06 | 0.49 / 0.57 | 0.32 / 0.38 | 741.31 / 757.69 | 1340.39 / 1389.16 | 677.90 / 680.36 |
 | Indexed / mattn / mmap | 1.43 / 2.23 | 0.79 / 1.30 | 0.56 / 0.60 | 0.34 / 0.49 | 334.95 / 352.30 | 1129.51 / 1171.11 | 445.11 / 447.62 |
 | Indexed / modernc / mmap / UUID | 1.05 / 1.35 | 0.52 / 0.90 | 0.37 / 0.44 | 0.30 / 0.43 | 680.47 / 695.35 | 1266.17 / 1292.19 | 602.51 / 612.13 |
+| cutoff-Indexed / ncruces / cache | 1.03 / 1.35 | 0.50 / 0.68 | 0.36 / 0.41 | 0.24 / 0.30 | 222.60 / 226.27 | 177.49 / 188.63 | — |
+| cutoff-Indexed / ncruces / mmap | 1.09 / 1.64 | 0.57 / 0.93 | 0.40 / 0.52 | 0.24 / 0.33 | 219.96 / 224.53 | 179.28 / 193.54 | — |
 | Cutoff + merge (local Mac) | 0.53 / 0.75 | 0.20 / 0.29 | 0.15 / 0.20 | 0.10 / 0.15 | 121.69 / 125.10 | 80.97 / 82.42 | — |
 
 | ID | Events/s | Peak RSS (bytes) | Database (bytes) | WAL (bytes) | DB bytes/event | DB + WAL bytes/event |
@@ -44,10 +44,14 @@ details, commands, active PRAGMAs, exit codes and both UTC anchors.
 | Indexed / modernc / mmap | 1,742 | 422,572,032 | 1,597,046,784 | 7,131,752 | 159.7 | 160.4 |
 | Indexed / mattn / mmap | 2,976 | 383,049,728 | 1,597,067,264 | 6,995,792 | 159.7 | 160.4 |
 | Indexed / modernc / mmap / UUID | 2,453 | 386,478,080 | 2,550,501,376 | 7,078,192 | 255.1 | 255.8 |
+| cutoff-Indexed / ncruces / cache | 1,412 | 129,011,712 | 1,908,469,760 | 8,606,712 | 190.8 | 191.7 |
+| cutoff-Indexed / ncruces / mmap | 1,236 | 129,470,464 | 1,908,518,912 | 8,371,872 | 190.9 | 191.7 |
 | Cutoff + merge (local Mac) | 3,425 | 142,262,272 | 1,908,985,856 | 8,400,712 | 190.9 | 191.7 |
 
 | Refined layout | Overview 1d | Overview 14d |
 | --- | ---: | ---: |
+| cutoff-Indexed / ncruces / cache | 181.12 / 184.54 | 176.92 / 197.00 |
+| cutoff-Indexed / ncruces / mmap | 178.34 / 188.69 | 175.90 / 176.98 |
 | Cutoff + merge (local Mac) | 81.13 / 81.52 | 80.13 / 80.49 |
 
 - The minimal layout reached 114.9 database bytes/event, and exact 30-day
@@ -57,7 +61,7 @@ details, commands, active PRAGMAs, exit codes and both UTC anchors.
   two sequential index walks.
 - The initial ncruces FULL and NORMAL mmap runs captured 2,481 and
   2,498 events/s on different CPUs. NORMAL carried the durability
-  trade-off for a small observed difference. The refined cache and mmap hosted runs are still in progress.
+  trade-off for a small observed difference. The refined cache and mmap profiles had worst report medians of 222.60 and 219.96 ms, respectively.
 - Adding a UUID to every event in the initial modernc layout increased storage
   from 159.7 to 255.1 database bytes/event.
   The 200-byte result applies to the standard fixture. Designs aiming at the

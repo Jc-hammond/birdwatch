@@ -651,6 +651,170 @@
           }
         ]
       }
+    },
+    "cutoff-indexed-ncruces-cache-standard": {
+      "command": "bash bench/storage10m/run.sh indexed ncruces cache 10000000 standard merge",
+      "machine": [
+        "Commit 57b85f30d1261f3cb393ec895bebc32b27e16e92",
+        "OS Linux 7.0.0-1020-azure x86_64",
+        "go version go1.26.0 linux/amd64",
+        "Architecture:                            x86_64",
+        "CPU(s):                                  4",
+        "Model name:                              AMD EPYC 9V74 80-Core Processor",
+        "Hypervisor vendor:                       Microsoft",
+        "MemTotal:       16366632 kB",
+        "Filesystem     Type  Size  Used Avail Use% Mounted on",
+        "/dev/root      ext4  145G   60G   86G  41% /"
+      ],
+      "settings": {
+        "sqlite": "3.54.1",
+        "synchronous": 2,
+        "write_cache": -65536,
+        "read_cache": -8192,
+        "mmap": 0
+      },
+      "budget_exit_code": 0,
+      "result": {
+        "anchor_utc": "2026-12-01",
+        "events": 10000000,
+        "visitors": 1000000,
+        "events_per_second": 1411.8066837223096,
+        "peak_memory_bytes": 129011712,
+        "database_bytes": 1908469760,
+        "wal_bytes": 8606712,
+        "reports": [
+          {
+            "report": "overview",
+            "median_ms": 1.025124,
+            "slowest_ms": 1.347539,
+            "timeouts": 0
+          },
+          {
+            "report": "events",
+            "median_ms": 0.498535,
+            "slowest_ms": 0.679262,
+            "timeouts": 0
+          },
+          {
+            "report": "people",
+            "median_ms": 0.356727,
+            "slowest_ms": 0.414714,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 7-day",
+            "median_ms": 177.490675,
+            "slowest_ms": 188.629717,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 1-day",
+            "median_ms": 181.124044,
+            "slowest_ms": 184.540843,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 14-day",
+            "median_ms": 176.916094,
+            "slowest_ms": 197.000583,
+            "timeouts": 0
+          },
+          {
+            "report": "event names",
+            "median_ms": 0.238002,
+            "slowest_ms": 0.304929,
+            "timeouts": 0
+          },
+          {
+            "report": "funnel",
+            "median_ms": 222.601512,
+            "slowest_ms": 226.265763,
+            "timeouts": 0
+          }
+        ]
+      }
+    },
+    "cutoff-indexed-ncruces-mmap-standard": {
+      "command": "bash bench/storage10m/run.sh indexed ncruces mmap 10000000 standard merge",
+      "machine": [
+        "Commit 57b85f30d1261f3cb393ec895bebc32b27e16e92",
+        "OS Linux 7.0.0-1020-azure x86_64",
+        "go version go1.26.0 linux/amd64",
+        "Architecture:                            x86_64",
+        "CPU(s):                                  4",
+        "Model name:                              AMD EPYC 9V74 80-Core Processor",
+        "Hypervisor vendor:                       Microsoft",
+        "MemTotal:       16366632 kB",
+        "Filesystem     Type  Size  Used Avail Use% Mounted on",
+        "/dev/root      ext4  145G   60G   86G  41% /"
+      ],
+      "settings": {
+        "sqlite": "3.54.1",
+        "synchronous": 2,
+        "write_cache": -65536,
+        "read_cache": -8192,
+        "mmap": 268435456
+      },
+      "budget_exit_code": 0,
+      "result": {
+        "anchor_utc": "2026-12-01",
+        "events": 10000000,
+        "visitors": 1000000,
+        "events_per_second": 1235.6542738676342,
+        "peak_memory_bytes": 129470464,
+        "database_bytes": 1908518912,
+        "wal_bytes": 8371872,
+        "reports": [
+          {
+            "report": "overview",
+            "median_ms": 1.090064,
+            "slowest_ms": 1.639747,
+            "timeouts": 0
+          },
+          {
+            "report": "events",
+            "median_ms": 0.569343,
+            "slowest_ms": 0.934465,
+            "timeouts": 0
+          },
+          {
+            "report": "people",
+            "median_ms": 0.402852,
+            "slowest_ms": 0.518467,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 7-day",
+            "median_ms": 179.282689,
+            "slowest_ms": 193.542365,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 1-day",
+            "median_ms": 178.338001,
+            "slowest_ms": 188.686235,
+            "timeouts": 0
+          },
+          {
+            "report": "overview 14-day",
+            "median_ms": 175.901898,
+            "slowest_ms": 176.983745,
+            "timeouts": 0
+          },
+          {
+            "report": "event names",
+            "median_ms": 0.241613,
+            "slowest_ms": 0.33198,
+            "timeouts": 0
+          },
+          {
+            "report": "funnel",
+            "median_ms": 219.960672,
+            "slowest_ms": 224.525263,
+            "timeouts": 0
+          }
+        ]
+      }
     }
   },
   "verification": {
