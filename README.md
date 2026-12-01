@@ -2,7 +2,7 @@
 
 Birdwatch is open-source product analytics you run on your own server. Track actions like sign-ups and checkouts, inspect the events behind a user’s activity, and see how many people go from one action to the next.
 
-One Go binary serves the dashboard, browser script, and HTTP API. Events live in a SQLite database on your machine or server.
+One Go binary, `build/birdwatch`, serves the dashboard, browser script, and HTTP API. Events live in a SQLite database on your machine or server.
 
 [Try the browser demo](https://birdwatch.connor-hammond.chatgpt.site/#demo)
 
@@ -10,7 +10,7 @@ One Go binary serves the dashboard, browser script, and HTTP API. Events live in
 
 ## Run locally
 
-From a clean checkout, install the tools listed under Develop and run the following commands.
+Build the source checkout once with the tools listed under Develop, then start the Go server from the project directory.
 
 ```sh
 make build
@@ -92,9 +92,9 @@ docker compose up --build -d
 
 Open [Birdwatch on localhost](http://127.0.0.1:8123) and sign in as `admin` with the password you set. Run `printenv BIRDWATCH_PASSWORD` in the same shell to retrieve it. Keep the variable set for future Compose commands or save it in a local `.env` file.
 
-Compose binds the published port to loopback and stores the database in the `birdwatch-data` volume. Use `docker compose down` to stop the service and keep its data. If you also run the binary directly, give the two instances different ports. Each uses its own database by default.
+The image runs the Go server. Compose binds the published port to loopback and stores the database in the `birdwatch-data` volume. Use `docker compose down` to stop the service and keep its data. If you also run the binary directly, give the two instances different ports. Each uses its own database by default.
 
-Earlier reference-server installations use a different database format. Compose creates the new volume automatically. For a direct binary install, keep the old database and pass a fresh path such as `--db data/birdwatch-go.sqlite3`.
+Earlier Birdwatch installations use a different database format. Compose creates the new volume automatically. For a direct binary install, keep the old database and pass a fresh path such as `--db data/birdwatch-go.sqlite3`.
 
 ## Hosting and storage
 
@@ -115,6 +115,17 @@ Start the Go server with `--backup-dir ./backups` or set `BIRDWATCH_BACKUP_DIR` 
 
 For a live Compose backup, run `docker compose exec birdwatch /birdwatch backup /data/snapshot.sqlite3`, then copy the snapshot out of the volume with `docker compose cp birdwatch:/data/snapshot.sqlite3 ./snapshot.sqlite3`.
 
+<!-- DRAFT: written from the repo docs; Connor to rewrite in his own voice -->
+## Why I built this / design decisions
+
+- **Self-hosted, one process, one file.** A single binary and a single SQLite database. Nothing phones home, and there is no hosted service or paid tier; it is free and MIT-licensed.
+- **Go with almost no dependencies.** The server uses the Go standard library plus a SQLite driver and Go's extended crypto package, built with `CGO_ENABLED=0`. The SDKs have no runtime dependencies.
+- **Measured speed claims.** The target is every report under 300 ms at 10M events on a small server. CI already fails a change if any report goes over 300 ms in the 2M-event benchmark (`bench/`). Daily rollup tables keep overview, people and event-name reports from scanning raw events.
+- **One wire protocol, one contract.** `docs/protocol.md` defines the HTTP API. Language-neutral contract tests run against any server by URL, and every SDK must pass the shared delivery scenarios in `sdks/conformance/`.
+- **Privacy by default.** Client IP addresses are never stored, and keys, tokens and visitor IDs are kept out of logs. Projects can set a retention period, and a person's events can be erased.
+- **Safe to expose.** Without a password it binds only to loopback, and binding to any other address requires `BIRDWATCH_PASSWORD`. Write keys can only send events.
+- **Built to be run by AI coding agents.** An agent should be able to install it, instrument an app and answer a product question without help, and the repository's working rules are written for agents as well as people.
+
 ## Develop
 
 Install Make, Go 1.26+, Node.js 24 with npm, JDK 17, Android SDK Platform 35, tar and zip. Set `JAVA_HOME` and `ANDROID_HOME` to their installation paths. The Swift tests require macOS with the Swift 5.9+ toolchain.
@@ -125,6 +136,6 @@ make test     # build and run the server, JavaScript and native checks
 make lint     # Go vet, SDK types and whitespace
 ```
 
-The npm workspace installs its pinned tools from the root lockfile. The dashboard and offline downloads are generated into `static/`. The Go binary embeds the dashboard and its SDK downloads, so it can run from any directory. If invoking `go build` directly, run `make dashboard` first.
+The npm workspace installs its pinned tools from the root lockfile. The dashboard and offline downloads are generated into `static/`. The Go binary embeds the dashboard and its SDK downloads, so it can run from any directory. If invoking `go build` directly, run `make dashboard` first. The contract tests in `contract/` define the HTTP behaviour.
 
 Birdwatch is available under the [MIT license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt) for bundled dependencies.
