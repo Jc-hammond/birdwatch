@@ -6,10 +6,9 @@ Rules for anyone, human or agent, changing this repository. The plan is in [docs
 
 - **One session, one issue.** The maintainer starts a session for one issue. When that issue's pull request is merged or waiting for review, the session reports and stops. It does not pick up another issue, even if the queue has more. A long session forgets the rules it started with.
 - Specifications are written by the maintainer with Claude, one release at a time; agents do not write their own.
-- Work comes from Linear, team `BIR`. Take the highest-priority issue in **Todo** whose area label nobody else has In Progress. **Todo means the issue has a full specification**; Backlog issues are not ready and must not be started.
+- Read [LINEAR.md](LINEAR.md) before choosing, starting, or updating work in Linear.
 - Skip an issue that is blocked by an open issue, or whose description lists a dependency that is not Done.
-- At most three issues are In Progress at once across all agents, each in a different area (the `Area` label: server, dashboard, sdk-web, sdk-mobile, agent, release).
-- Move the issue to In Progress when you start. Link the pull request to it. The issue closes when the pull request merges.
+- At most three issues are In Progress at once across all agents, each in a different area (server, dashboard, sdk-web, sdk-mobile, agent, release).
 - If the specification is wrong or incomplete, stop and comment on the issue. Do not guess and do not widen the scope.
 - If doing what the issue says would make the code worse (slower at 10M events, harder to read, more to maintain), say so on the issue before building it. The specification can be wrong.
 
@@ -17,7 +16,7 @@ Rules for anyone, human or agent, changing this repository. The plan is in [docs
 
 - Never commit to `main`. One branch and one pull request per issue, in your own worktree.
 - CI must pass before merging.
-- You may merge your own pull request when CI is green, **unless the issue has the `needs-human-review` label**. Those wait for the maintainer, or for a review session the maintainer starts that wrote none of the code. The session that wrote the code, and any reviewer it started, cannot approve it. The label covers anything touching capture, storage, migrations, SDK delivery, authentication, tokens or deletion.
+- You may merge your own pull request when CI is green. Changes touching capture, storage, migrations, SDK delivery, authentication, tokens or deletion require the maintainer or an independent review session started by the maintainer. The session that wrote the code, and any reviewer it started, cannot approve it. See the Birdwatch Decisions document in Linear for when to apply `blocked:human`.
 - Keep pull requests small. If a change grows past what the issue describes, split it.
 
 ## How we write code
