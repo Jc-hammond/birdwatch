@@ -41,6 +41,13 @@ func batch(first, count int, anchor time.Time) []event {
 }
 
 func ingest(ctx context.Context, url, key string, count int, anchor time.Time) error {
+	return ingestRange(ctx, url, key, 0, count, anchor)
+}
+
+func ingestRange(ctx context.Context, url, key string, startOffset, count int, anchor time.Time) error {
+	if startOffset >= count {
+		return nil
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -51,7 +58,7 @@ func ingest(ctx context.Context, url, key string, count int, anchor time.Time) e
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for first := worker * batchSize; first < count && ctx.Err() == nil; first += workers * batchSize {
+			for first := startOffset + worker*batchSize; first < count && ctx.Err() == nil; first += workers * batchSize {
 				rows := batch(first, count, anchor)
 				body, err := json.Marshal(struct {
 					Key   string  `json:"api_key"`
