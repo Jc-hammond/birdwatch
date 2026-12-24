@@ -43,9 +43,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -76,7 +73,7 @@ jobs:
       - name: Enforce the 2M-event report budget on Go
         env:
           BIRDWATCH_SERVER_CMD: ./build/birdwatch
-        run: go run ./bench --events 2000000 --budget-ms 300
+        run: go run ./bench --events 2000000 --budget-ms 300 --seed bulk
 
   server:
     name: server
@@ -163,4 +160,4 @@ jobs:
       - name: Update source line counts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/size.py
+        run: node .github/size.mjs

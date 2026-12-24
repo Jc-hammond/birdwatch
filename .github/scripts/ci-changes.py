@@ -22,7 +22,10 @@ INERT_FILES = {
     "THIRD_PARTY_NOTICES.txt",
     "compose.yaml",
     ".github/PULL_REQUEST_TEMPLATE.md",
+    ".github/size.mjs",
     ".github/size.py",
+    ".github/workflows/benchmark.yml",
+    ".github/workflows/compose.yml",
     ".github/workflows/fork-size.yml",
 }
 INERT_PREFIXES = (
