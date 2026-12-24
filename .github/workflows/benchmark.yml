@@ -1,0 +1,38 @@
+name: Nightly 10M benchmark
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    types: [ready_for_review]
+    paths: ['.github/workflows/benchmark.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: make build
+      - name: Measure all five reports at 10M events
+        shell: bash
+        env:
+          BIRDWATCH_SERVER_CMD: ./build/birdwatch
+        run: |
+          printf '### 10M report timings (300 ms median target)\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+          go run ./bench --events 10000000 | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '```\n' >> "$GITHUB_STEP_SUMMARY"

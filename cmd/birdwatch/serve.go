@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -70,6 +71,20 @@ func httpServer(handler http.Handler) *http.Server {
 	// Transport errors include peer addresses. Request metadata is logged by the application.
 	return &http.Server{Handler: handler, ErrorLog: log.New(io.Discard, "", 0), DisableGeneralOptionsHandler: true,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second}
+}
+
+func privateCache(directory string) error {
+	if err := os.Mkdir(directory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(directory)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("%s must be an owner-only directory", directory)
+	}
+	return nil
 }
 
 func certificates(db, domain string) (*autocert.Manager, error) {

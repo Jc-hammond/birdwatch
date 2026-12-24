@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -49,6 +50,9 @@ func Parse(args []string) (Config, error) {
 		return c, fmt.Errorf("port must be an integer between 0 and 65535")
 	}
 	if c.Domain != "" {
+		if runtime.GOOS == "windows" {
+			return c, fmt.Errorf("built-in HTTPS is unavailable on Windows. Use a reverse proxy instead")
+		}
 		if c.Password == "" {
 			return c, fmt.Errorf("set BIRDWATCH_PASSWORD before using --domain")
 		}
