@@ -98,11 +98,12 @@ func request(ctx context.Context, method, url string, body []byte, status int, r
 	return err
 }
 
-func project(ctx context.Context, url string) (path, key string, err error) {
-	var created struct{ ID int }
+func project(ctx context.Context, url string) (id int64, path, key string, err error) {
+	var created struct{ ID int64 }
 	if err = request(ctx, "POST", url+"/api/projects", []byte(`{"name":"Benchmark"}`), 201, &created); err != nil {
 		return
 	}
+	id = created.ID
 	path = fmt.Sprintf("/api/projects/%d/", created.ID)
 	var setup struct {
 		Key string `json:"write_key"`
@@ -111,5 +112,5 @@ func project(ctx context.Context, url string) (path, key string, err error) {
 	if err == nil && setup.Key == "" {
 		err = errors.New("project setup returned no write key")
 	}
-	return path, setup.Key, err
+	return id, path, setup.Key, err
 }

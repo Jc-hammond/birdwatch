@@ -38,7 +38,7 @@ func milliseconds(d time.Duration) *float64 {
 	return &ms
 }
 
-func benchmark(ctx context.Context, count int) (r result, err error) {
+func benchmark(ctx context.Context, count int, seed string) (r result, err error) {
 	dir, err := os.MkdirTemp("", "birdwatch-bench-")
 	if err != nil {
 		return r, err
@@ -63,14 +63,31 @@ func benchmark(ctx context.Context, count int) (r result, err error) {
 			err = stopErr
 		}
 	}()
-	path, key, err := project(ctx, s.url)
+	projectID, path, key, err := project(ctx, s.url)
 	if err != nil {
 		return r, err
 	}
 	anchor := time.Now().UTC().Truncate(24 * time.Hour)
 	r.Anchor, r.Events = anchor.Format(time.DateOnly), count
 	start := time.Now()
-	if err = ingest(ctx, s.url, key, count, anchor); err != nil {
+	if seed == "bulk" {
+		bulkCount := bulkSplit(count)
+		if bulkCount > 0 {
+			if err = closeServer(); err != nil {
+				return r, err
+			}
+			if err = bulkSeed(ctx, db, projectID, bulkCount, count, anchor); err != nil {
+				return r, fmt.Errorf("bulk seed: %w", err)
+			}
+			s, err = launch(ctx, db)
+			if err != nil {
+				return r, err
+			}
+		}
+		if err = ingestRange(ctx, s.url, key, bulkCount, count, anchor); err != nil {
+			return r, fmt.Errorf("ingestion: %w", err)
+		}
+	} else if err = ingest(ctx, s.url, key, count, anchor); err != nil {
 		return r, fmt.Errorf("ingestion: %w", err)
 	}
 	r.Rate = float64(count) / time.Since(start).Seconds()
@@ -95,7 +112,7 @@ func benchmark(ctx context.Context, count int) (r result, err error) {
 			err = request(ctx, "GET", s.url+path+report.query, nil, 200, response)
 			elapsed := time.Since(start)
 			if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-				// Python can continue a SQLite query after the client times out.
+				// Allow a timed-out request to finish before the next measurement.
 				// Reopen the same database before measuring another query.
 				if err = closeServer(); err != nil {
 					return r, err
@@ -147,6 +164,7 @@ func run() error {
 	count := flag.Int("events", 100000, "number of events to ingest")
 	asJSON := flag.Bool("json", false, "print results as JSON (null timing means timed out)")
 	budget := flag.Float64("budget-ms", 0, "maximum report median in milliseconds (omitted by default)")
+	seed := flag.String("seed", "http", "how to populate events: http or bulk")
 	flag.Parse()
 	enforce := false
 	flag.Visit(func(f *flag.Flag) {
@@ -154,12 +172,12 @@ func run() error {
 			enforce = true
 		}
 	})
-	if *count <= 0 || *budget < 0 || math.IsNaN(*budget) || math.IsInf(*budget, 0) || flag.NArg() != 0 {
-		return errors.New("use a positive event count and a non-negative budget")
+	if *count <= 0 || *budget < 0 || math.IsNaN(*budget) || math.IsInf(*budget, 0) || (*seed != "http" && *seed != "bulk") || flag.NArg() != 0 {
+		return errors.New("use a positive event count, a non-negative budget, and --seed http|bulk")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	r, err := benchmark(ctx, *count)
+	r, err := benchmark(ctx, *count, *seed)
 	if err != nil {
 		return err
 	}
