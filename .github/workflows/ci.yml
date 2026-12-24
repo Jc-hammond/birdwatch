@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   server:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -35,7 +35,7 @@ jobs:
         run: go run ./bench --events 2000000 --budget-ms 300
 
   javascript:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -44,24 +44,24 @@ jobs:
       - name: Test the JavaScript packages and compile the dashboard
         run: make test-js && make check-clean
 
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  native-swift:
+    name: native (macos-latest)
+    runs-on: ${{ vars.CI_RUNNER_MACOS || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v6
       - name: Build and test Swift
-        if: runner.os == 'macOS'
         run: make test-swift && make check-clean
+
+  native-android:
+    name: native (ubuntu-latest)
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
-        if: runner.os == 'Linux'
         with:
           distribution: temurin
           java-version: '17'
       - name: Assemble Android and run JVM conformance
-        if: runner.os == 'Linux'
         run: make test-android && make check-clean
 
   size:
