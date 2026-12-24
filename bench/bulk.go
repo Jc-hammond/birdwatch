@@ -97,9 +97,9 @@ func bulkSeed(ctx context.Context, dbPath string, projectID int64, bulkCount, to
 	for _, pragma := range []string{
 		"PRAGMA foreign_keys = OFF",
 		"PRAGMA synchronous = OFF",
-		"PRAGMA journal_mode = MEMORY",
-		"PRAGMA temp_store = MEMORY",
-		"PRAGMA cache_size = -131072",
+		"PRAGMA journal_mode = OFF",
+		"PRAGMA temp_store = FILE",
+		"PRAGMA cache_size = -16384",
 	} {
 		if _, err = db.ExecContext(ctx, pragma); err != nil {
 			return err
@@ -159,32 +159,31 @@ func bulkSeed(ctx context.Context, dbPath string, projectID int64, bulkCount, to
 	if err = stmt.Close(); err != nil {
 		return err
 	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
 
 	if rollupTables == 2 {
-		const fillDaily = `
-INSERT INTO daily_events SELECT project_id,substr(timestamp,1,10),event,count(*)
- FROM events GROUP BY 1,2,3;
-INSERT INTO daily_people SELECT project_id,day,distinct_id,n,first_ts,last_ts,
+		if _, err = db.ExecContext(ctx, `INSERT INTO daily_events SELECT project_id,substr(timestamp,1,10),event,count(*) FROM events GROUP BY 1,2,3`); err != nil {
+			return err
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO daily_people SELECT project_id,day,distinct_id,n,first_ts,last_ts,
  lag(day,1,'') OVER(PARTITION BY project_id,distinct_id ORDER BY day)
  FROM (SELECT project_id,substr(timestamp,1,10) day,distinct_id,count(*) n,min(timestamp) first_ts,max(timestamp) last_ts
- FROM events GROUP BY 1,2,3);`
-		if _, err = tx.ExecContext(ctx, fillDaily); err != nil {
+ FROM events GROUP BY 1,2,3)`); err != nil {
 			return err
 		}
 	}
 
 	for _, idx := range indexes {
-		if _, err = tx.ExecContext(ctx, idx.sql); err != nil {
+		if _, err = db.ExecContext(ctx, idx.sql); err != nil {
 			return fmt.Errorf("recreate index %s: %w", idx.name, err)
 		}
 	}
 	for _, tr := range triggers {
-		if _, err = tx.ExecContext(ctx, tr.sql); err != nil {
+		if _, err = db.ExecContext(ctx, tr.sql); err != nil {
 			return fmt.Errorf("recreate trigger %s: %w", tr.name, err)
 		}
-	}
-	if err = tx.Commit(); err != nil {
-		return err
 	}
 
 	var journal string
