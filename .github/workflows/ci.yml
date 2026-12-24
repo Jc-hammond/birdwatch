@@ -32,7 +32,7 @@ jobs:
       - name: Enforce the 2M-event report budget on Go
         env:
           BIRDWATCH_SERVER_CMD: ./build/birdwatch
-        run: go run ./bench --events 2000000 --budget-ms 300
+        run: go run ./bench --events 2000000 --budget-ms 300 --seed bulk
 
   javascript:
     runs-on: ubuntu-latest
